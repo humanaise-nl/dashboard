@@ -119,6 +119,20 @@ td .sub{color:var(--grijs);font-size:12px}
 .pil.s-gereageerd,.pil.s-gesprek_gepland,.pil.s-voorstel,.pil.s-gepland{background:var(--oranje-zacht);color:var(--oranje)}
 .pil.s-pilot,.pil.s-klant,.pil.s-akkoord,.pil.s-gehouden,.pil.s-loopt{background:var(--groen-zacht);color:var(--groen)}
 .pil.s-afgemeld,.pil.s-geen_interesse,.pil.s-afgewezen,.pil.s-niet_benaderen,.pil.s-niet_doorgegaan{background:var(--rood-zacht);color:var(--rood)}
+.status-keuze{width:auto;padding:3px 8px;font-size:12px;font-weight:700;border-radius:99px;background:var(--zacht);color:var(--grijs);border-color:transparent;cursor:pointer}
+.status-keuze.s-gemaild{background:var(--paars-zacht);color:var(--paars-donker)}
+.status-keuze.s-gereageerd,.status-keuze.s-gesprek_gepland,.status-keuze.s-voorstel{background:var(--oranje-zacht);color:var(--oranje)}
+.status-keuze.s-pilot,.status-keuze.s-klant{background:var(--groen-zacht);color:var(--groen)}
+.status-keuze.s-afgemeld,.status-keuze.s-geen_interesse,.status-keuze.s-niet_benaderen{background:var(--rood-zacht);color:var(--rood)}
+.trap.fin .trede{grid-template-columns:130px minmax(0,1fr) auto}
+.trap.fin .trede b{white-space:nowrap}
+.grafiek{width:100%;height:auto;display:block}
+.grafiek .o{fill:var(--paars)}.grafiek .k{fill:#C9C7D3}
+.grafiek text{font-size:11px;fill:var(--grijs);font-family:inherit}
+.legenda{display:flex;gap:14px;font-size:12.5px;color:var(--grijs);margin-top:6px}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.bedrag{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.plus{color:var(--groen)}.min{color:var(--rood)}
 .meer{text-align:center;margin-top:10px;color:var(--grijs);font-size:12.5px}
 
 /* Popup */
@@ -253,6 +267,7 @@ const I = {
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   pijl:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  euro:'<path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10.5h9M4 13.5h9"/>',
   ster:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
 };
 const ico = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
@@ -273,6 +288,7 @@ const PAGINAS = [
   { id:'aanvragen', naam:'Aanvragen', ico:'aanvragen', titel:'Aanvragen', uitleg:'Wie het formulier op humanaise.nl invulde.', periode:true },
   { id:'gesprekken', naam:'Gesprekken', ico:'gesprekken', titel:'Gesprekken', uitleg:'Kennismakingen via je agenda. Leg na elk gesprek de uitkomst vast.', periode:true },
   { id:'voorstellen', naam:'Voorstellen', ico:'voorstellen', titel:'Voorstellen en pilots', uitleg:'Zet een voorstel op verstuurd, dan start de opvolging vanzelf (V-2).', periode:true },
+  { id:'financien', naam:'Financiën', ico:'euro', titel:'Financiën', uitleg:'Omzet, kosten en winst, alles exclusief btw. Terugkerende posten tellen elke maand of elk jaar mee.', periode:true },
   { id:'vraag', naam:'Vraag het', ico:'vraag', titel:'Vraag het je bedrijf', uitleg:'Claude antwoordt uit je database en je regelboek, met de regelcode erbij.', periode:false }
 ];
 
@@ -286,7 +302,7 @@ const iso = d => { const z = new Date(d.getTime() - d.getTimezoneOffset()*60000)
 const pil = (klasse, tekst) => `<span class="pil ${esc(klasse)}">${esc(tekst)}</span>`;
 const minderBeweging = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function toast(t){ const el = document.createElement('div'); el.className='toast'; el.textContent=t; document.body.appendChild(el); setTimeout(()=>el.remove(), 2600); }
-function telOp(el, doel){ if (minderBeweging || !doel){ el.textContent = doel; return; } const start = performance.now(); const stap = t => { const f = Math.min(1,(t-start)/600); el.textContent = Math.round(doel*f); if (f<1) requestAnimationFrame(stap); }; requestAnimationFrame(stap); }
+function telOp(el, doel){ const fmt = v => el.dataset.euro ? (v<0?'− ':'') + euro(Math.abs(v)) : v; if (minderBeweging || !doel){ el.textContent = fmt(doel); return; } const start = performance.now(); const stap = t => { const f = Math.min(1,(t-start)/600); el.textContent = fmt(Math.round(doel*f)); if (f<1) requestAnimationFrame(stap); }; requestAnimationFrame(stap); }
 
 async function rpc(naam, args){
   const { data, error } = await sb.rpc(naam, args || {});
@@ -356,14 +372,14 @@ async function toonPagina(id){
   $('titel').textContent = id==='vandaag' ? groet() + ', ' + (ik.naam||'').split(' ')[0] : p.titel;
   $('ondertitel').textContent = id==='vandaag' ? 'Dit is wat er speelt, en wat er ' + per.naam + ' is gebeurd.' : (p.uitleg||'');
   $('inhoud').innerHTML = '<p class="laden">Laden...</p>';
-  try { await ({ vandaag: pVandaag, acties: pActies, prospects: pProspects, aanvragen: pAanvragen, gesprekken: pGesprekken, voorstellen: pVoorstellen, vraag: pVraag })[id](per); }
+  try { await ({ vandaag: pVandaag, acties: pActies, prospects: pProspects, aanvragen: pAanvragen, gesprekken: pGesprekken, voorstellen: pVoorstellen, financien: pFinancien, vraag: pVraag })[id](per); }
   catch(e){ $('inhoud').innerHTML = `<div class="blok"><p class="fout">Er ging iets mis bij het laden: ${esc(e.message||e)}</p></div>`; }
   telActies();
 }
 function groet(){ const u = Number(new Date().toLocaleString('nl-NL',{hour:'numeric',hour12:false,timeZone:'Europe/Amsterdam'})); return u<12?'Goedemorgen':u<18?'Goedemiddag':'Goedenavond'; }
 
 // ===== Vakken =====
-function vakken(lijst){ return `<div class="vakken">${lijst.map(v=>`<div class="vak"><div class="ico">${ico(v.ico)}</div><div class="getal" data-tel="${Number(v.getal)||0}">${Number(v.getal)||0}</div><div class="uitleg">${esc(v.uitleg)}</div></div>`).join('')}</div>`; }
+function vakken(lijst){ return `<div class="vakken">${lijst.map(v=>`<div class="vak"><div class="ico">${ico(v.ico)}</div><div class="getal" data-tel="${Number(v.getal)||0}" ${v.euro?'data-euro="1"':''}>${v.euro?euro(v.getal):Number(v.getal)||0}</div><div class="uitleg">${esc(v.uitleg)}</div></div>`).join('')}</div>`; }
 function animeer(){ document.querySelectorAll('[data-tel]').forEach(el => telOp(el, Number(el.dataset.tel))); document.querySelectorAll('.balk i[data-w]').forEach(el => requestAnimationFrame(()=>{ el.style.width = el.dataset.w; })); }
 
 // ===== Vandaag =====
@@ -462,12 +478,21 @@ async function pProspects(){
   }));
   tekenProspects(); animeer();
 }
+async function statusWijzigen(id, el){
+  const nieuw = el.value, p = PROSPECTS.find(x=>x.id===id); const oud = p ? p.status : '';
+  try {
+    const n = await rpc('prospect_bijwerken', { p_id: id, p: { status: nieuw } });
+    if (p){ p.status = n.status; p.later_terug_op = n.later_terug_op; }
+    el.className = 'veld status-keuze s-' + nieuw;
+    toast((p?p.bedrijf:'Zaak') + ': ' + STATUS[nieuw] + (nieuw==='later' && n.later_terug_op ? ', seintje op ' + datum(n.later_terug_op) : ''));
+  } catch(e){ el.value = oud; toast('Dat lukte niet: ' + e.message); }
+}
 function tekenProspects(){
   const z = pFilter.zoek.toLowerCase();
   const l = PROSPECTS.filter(p => (!pFilter.oordeel || p.oordeel===pFilter.oordeel) && (!pFilter.status || p.status===pFilter.status) && (!pFilter.regio || p.regio===pFilter.regio) && (!pFilter.branche || p.branche===pFilter.branche)
     && (!z || [p.bedrijf,p.plaats,p.branche,p.email,p.volgende_actie].join(' ').toLowerCase().includes(z)));
   $('pRijen').innerHTML = l.map(p => `<tr class="klik" onclick="kaart(${p.id})"><td><div class="naam">${esc(p.bedrijf)}</div><div class="sub">${esc([p.plaats,p.branche].filter(Boolean).join(' · '))}</div></td>
-    <td>${p.oordeel?pil(p.oordeel, OORDEEL[p.oordeel]||p.oordeel):''}</td><td>${p.score??''}</td><td>${pil('s-'+p.status, STATUS[p.status]||p.status)}</td>
+    <td>${p.oordeel?pil(p.oordeel, OORDEEL[p.oordeel]||p.oordeel):''}</td><td>${p.score??''}</td><td onclick="event.stopPropagation()"><select class="veld status-keuze s-${esc(p.status)}" aria-label="Status van ${esc(p.bedrijf)}" onchange="statusWijzigen(${p.id}, this)">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===p.status?'selected':''}>${esc(v)}</option>`).join('')}</select></td>
     <td>${esc(p.regio||'')}</td><td class="sub">${esc(p.volgende_actie || (p.later_terug_op?'Later: '+datum(p.later_terug_op):''))}</td></tr>`).join('') || '<tr><td colspan="6"><div class="leeg">Geen zaken gevonden.</div></td></tr>';
   $('pAantal').textContent = l.length + ' van ' + PROSPECTS.length + ' zaken';
 }
@@ -622,6 +647,76 @@ async function pVoorstellen(per){
   ]) + `<div class="blok"><h2>${ico('voorstellen')} Voorstellen ${opstart||maand?`<small>akkoord: ${euro(opstart)} opstart, ${euro(maand)} per maand</small>`:''}</h2><div class="tabel-wrap"><table><thead><tr><th>Zaak</th><th>Soort</th><th>Status</th><th>Bedrag</th><th>Verstuurd</th><th>Opvolging</th></tr></thead><tbody>${v.map(x=>`<tr class="klik" onclick="voorstelPopup(${x.id})"><td class="naam">${esc(x.bedrijf)}</td><td>${x.soort==='pilot'?'Pilot':'Betaald'}</td><td>${pil('s-'+x.status,V_STATUS[x.status]||x.status)}</td><td>${[x.bedrag_opstart?euro(x.bedrag_opstart)+' opstart':'', x.bedrag_per_maand?euro(x.bedrag_per_maand)+' p/m':''].filter(Boolean).join(', ')}</td><td>${datum(x.verstuurd_op)}</td><td class="sub">${x.klant_mailde_op?'Klant mailde, opvolging gestopt':x.status==='verstuurd'?['Wacht op dag 3','Concept klaar, dag 7 bellen','Bellen'][Math.min(x.opvolg_stap,2)]:''}</td></tr>`).join('') || '<tr><td colspan="6"><div class="leeg">Nog geen voorstellen. Maak er een vanaf de kaart van een zaak.</div></td></tr>'}</tbody></table></div></div>
   <div class="blok"><h2>${ico('ster')} Pilots</h2><div class="tabel-wrap"><table><thead><tr><th>Zaak</th><th>Status</th><th>Start</th><th>Eind</th></tr></thead><tbody>${pl.map(x=>`<tr class="klik" onclick="kaart(${x.prospect_id})"><td class="naam">${esc(x.bedrijf)}</td><td>${pil('s-'+x.status,P_STATUS[x.status]||x.status)}</td><td>${datum(x.start_op)}</td><td>${datum(x.eind_op)}</td></tr>`).join('') || '<tr><td colspan="4"><div class="leeg">Nog geen pilots.</div></td></tr>'}</tbody></table></div></div>`;
   animeer();
+}
+
+// ===== Financiën =====
+const CAT_OMZET = ['Opstart','Abonnement','Project','Overig'];
+const CAT_KOSTEN = ['Software','Hosting','Marketing','Telefoon en internet','Opleiding','Kantoor','Reizen','Verzekering','Overig'];
+const HERHALING = { eenmalig:'Eenmalig', maand:'Elke maand', jaar:'Elk jaar' };
+const euro2 = n => '€ ' + Number(n||0).toLocaleString('nl-NL', { minimumFractionDigits:2, maximumFractionDigits:2 });
+async function pFinancien(per){
+  const f = await rpc('dashboard_financien', { van: per.van, tot: per.tot });
+  window._fin = f;
+  const winst = Number(f.omzet) - Number(f.kosten);
+  const btw = Number(f.btw_ontvangen) - Number(f.btw_betaald);
+  const pm = f.per_maand || [];
+  const max = Math.max(1, ...pm.map(m=>Math.max(m.omzet, m.kosten)));
+  const B = 640, H = 200, n = Math.max(pm.length,1), bw = B/n, kol = Math.min(26, bw/3);
+  const mnd = m => new Date(m + '-01').toLocaleDateString('nl-NL', { month:'short', year: n>12 ? '2-digit' : undefined });
+  const svg = `<svg class="grafiek" viewBox="0 0 ${B} ${H+24}" role="img" aria-label="Omzet en kosten per maand">${pm.map((m,i)=>{
+      const x = i*bw + bw/2, ho = m.omzet/max*H, hk = m.kosten/max*H;
+      return `<rect class="o" x="${x-kol-2}" y="${H-ho}" width="${kol}" height="${ho}" rx="3"><title>${mnd(m.maand)}: omzet ${euro2(m.omzet)}</title></rect>
+        <rect class="k" x="${x+2}" y="${H-hk}" width="${kol}" height="${hk}" rx="3"><title>${mnd(m.maand)}: kosten ${euro2(m.kosten)}</title></rect>
+        ${n<=18 || i%2===0 ? `<text x="${x}" y="${H+16}" text-anchor="middle">${mnd(m.maand)}</text>` : ''}`; }).join('')}
+      <line x1="0" x2="${B}" y1="${H}" y2="${H}" stroke="#E6E5EC"/></svg>`;
+  const cat = s => (f.per_categorie||[]).filter(c=>c.soort===s).map(c=>`<div class="trede"><span>${esc(c.categorie)}</span><div class="balk"><i style="width:0" data-w="${c.bedrag/Math.max(1,(s==='omzet'?f.omzet:f.kosten))*100}%"${s==='kosten'?' class="k"':''}></i></div><b>${euro(c.bedrag)}</b></div>`).join('') || '<div class="leeg">Nog niets geboekt.</div>';
+  $('inhoud').innerHTML = vakken([
+    { ico:'euro', getal: Math.round(f.omzet), euro:1, uitleg:'Omzet ' + per.naam + ', excl. btw' },
+    { ico:'voorstellen', getal: Math.round(f.kosten), euro:1, uitleg:'Kosten ' + per.naam + ', excl. btw' },
+    { ico:'ster', getal: Math.round(winst), euro:1, uitleg:'Winst: omzet min kosten, vóór belasting' },
+    { ico:'vandaag', getal: Math.round(f.vaste_lasten_pm), euro:1, uitleg:'Vaste lasten per maand' }
+  ]) + `<div class="twee">
+    <div class="blok"><h2>${ico('euro')} Per maand</h2>${svg}<div class="legenda"><span><i style="background:var(--paars)"></i>Omzet</span><span><i style="background:#C9C7D3"></i>Kosten</span></div>
+      <p class="melding">Btw ${per.naam}: ${euro2(f.btw_ontvangen)} ontvangen, ${euro2(f.btw_betaald)} betaald, saldo ${euro2(btw)} ${btw>=0?'af te dragen':'terug te vragen'}.${Number(f.akkoord_per_maand)?` Uit akkoord voorstellen is ${euro(f.akkoord_per_maand)} per maand afgesproken.`:''}${Number(f.terugkerend_omzet_pm)?` Terugkerende omzet nu: ${euro(f.terugkerend_omzet_pm)} per maand.`:''}</p></div>
+    <div class="blok"><h2>${ico('prospects')} Waar het vandaan komt en heen gaat</h2><h4 class="lab" style="margin-top:0">Omzet</h4><div class="trap fin">${cat('omzet')}</div><h4 class="lab">Kosten</h4><div class="trap fin fin-kosten">${cat('kosten')}</div></div>
+  </div>
+  <div class="blok"><h2>${ico('voorstellen')} Boekingen <small>${per.naam}</small><span style="margin-left:auto"></span><button class="knop knop-rand" onclick="finPopup(null,'kosten')">${ico('plus')} Kosten</button><button class="knop knop-hoofd" onclick="finPopup(null,'omzet')">${ico('plus')} Omzet</button></h2>
+    <div class="tabel-wrap"><table><thead><tr><th>Datum</th><th>Omschrijving</th><th>Categorie</th><th>Herhaling</th><th class="bedrag">Bedrag excl. btw</th></tr></thead><tbody>${(f.regels||[]).map(r=>`<tr class="klik" onclick="finPopup(${r.id})"><td>${datum(r.datum)}</td><td><div class="naam">${esc(r.omschrijving)}</div>${r.bedrijf?`<div class="sub">${esc(r.bedrijf)}</div>`:''}</td><td>${esc(r.categorie||'')}</td><td class="sub">${HERHALING[r.herhaling]||''}</td><td class="bedrag ${r.soort==='omzet'?'plus':'min'}">${r.soort==='omzet'?'+':'−'} ${euro2(r.bedrag_excl)}</td></tr>`).join('') || `<tr><td colspan="5"><div class="leeg">Nog geen boekingen ${esc(per.naam)}. Voeg je eerste omzet of kosten toe, bijvoorbeeld je vaste abonnementen.</div></td></tr>`}</tbody></table></div></div>`;
+  document.querySelectorAll('.fin-kosten .balk i').forEach(i=>i.style.background='#C9C7D3');
+  animeer();
+}
+async function finPopup(id, soort){
+  const post = id ? (window._fin.posten||[]).find(x=>x.id===id) : { soort, datum: iso(new Date()), btw_pct: 21, herhaling: soort==='kosten'?'maand':'eenmalig' };
+  if (!PROSPECTS.length){ try { PROSPECTS = await rpc('dashboard_prospects'); } catch(e){} }
+  const klanten = PROSPECTS.filter(p=>['voorstel','pilot','klant'].includes(p.status) || p.id===post.prospect_id);
+  const opt = (lijst, h) => lijst.map(v=>`<option value="${esc(v)}" ${v===h?'selected':''}>${esc(v)}</option>`).join('');
+  const s = post.soort;
+  popup(`<h3>${id?'Boeking wijzigen':(s==='omzet'?'Omzet toevoegen':'Kosten toevoegen')}</h3>
+    <div class="rij"><div><label class="lab">Soort</label><select id="fSoort" class="veld"><option value="omzet" ${s==='omzet'?'selected':''}>Omzet</option><option value="kosten" ${s==='kosten'?'selected':''}>Kosten</option></select></div>
+    <div><label class="lab">Datum</label><input id="fDatum" type="date" class="veld" value="${esc(post.datum)}"></div></div>
+    <label class="lab">Omschrijving</label><input id="fOms" class="veld" value="${esc(post.omschrijving||'')}" placeholder="${s==='omzet'?'Bijvoorbeeld: opstart aanvraagopvolging':'Bijvoorbeeld: n8n hosting'}">
+    <div class="rij"><div><label class="lab">Categorie</label><input id="fCat" class="veld" list="fCats" value="${esc(post.categorie||'')}"><datalist id="fCats">${opt(s==='omzet'?CAT_OMZET:CAT_KOSTEN)}</datalist></div>
+    <div><label class="lab">Bedrag excl. btw (€)</label><input id="fBedrag" type="number" min="0" step="0.01" class="veld" value="${esc(post.bedrag_excl??'')}"></div></div>
+    <div class="rij"><div><label class="lab">Btw</label><select id="fBtw" class="veld">${[21,9,0].map(b=>`<option value="${b}" ${Number(post.btw_pct)===b?'selected':''}>${b}%</option>`).join('')}</select></div>
+    <div><label class="lab">Herhaling</label><select id="fHerh" class="veld">${Object.entries(HERHALING).map(([k,v])=>`<option value="${k}" ${k===post.herhaling?'selected':''}>${v}</option>`).join('')}</select></div></div>
+    <div id="fEindRij" class="${post.herhaling==='eenmalig'?'verborgen':''}"><label class="lab">Stopt op (leeg = loopt door)</label><input id="fEind" type="date" class="veld" value="${esc(post.eind_op||'')}"></div>
+    <label class="lab">Klant (optioneel)</label><select id="fKlant" class="veld"><option value="">Geen</option>${klanten.map(k=>`<option value="${k.id}" ${k.id===post.prospect_id?'selected':''}>${esc(k.bedrijf)}</option>`).join('')}</select>
+    <label class="lab">Notitie</label><input id="fNotitie" class="veld" value="${esc(post.notitie||'')}">
+    <div id="fFout" class="fout"></div>
+    <div class="acties-onder">${id?`<button class="knop knop-rand" id="fWeg" style="margin-right:auto;color:var(--rood)">Verwijderen</button>`:''}<button class="knop knop-rand" onclick="sluitPopup()">Annuleren</button><button class="knop knop-hoofd" id="fOpslaan">Opslaan</button></div>`);
+  $('fHerh').onchange = () => $('fEindRij').classList.toggle('verborgen', $('fHerh').value==='eenmalig');
+  $('fSoort').onchange = () => { $('fCats').innerHTML = opt($('fSoort').value==='omzet'?CAT_OMZET:CAT_KOSTEN); };
+  $('fOpslaan').onclick = async () => {
+    const args = { id: id||'', soort:$('fSoort').value, datum:$('fDatum').value, omschrijving:$('fOms').value.trim(), categorie:$('fCat').value.trim(), bedrag_excl:$('fBedrag').value, btw_pct:$('fBtw').value, herhaling:$('fHerh').value, eind_op:$('fHerh').value==='eenmalig'?'':$('fEind').value, prospect_id:$('fKlant').value, notitie:$('fNotitie').value.trim() };
+    if (!args.datum || !args.omschrijving || args.bedrag_excl===''){ $('fFout').textContent = 'Vul datum, omschrijving en bedrag in.'; return; }
+    try { await rpc('financien_opslaan', { p: args }); sluitPopup(); toast('Opgeslagen'); toonPagina('financien'); }
+    catch(e){ $('fFout').textContent = 'Dat lukte niet: ' + e.message; }
+  };
+  if (id) $('fWeg').onclick = async () => {
+    if ($('fWeg').dataset.zeker !== 'ja'){ $('fWeg').dataset.zeker = 'ja'; $('fWeg').textContent = 'Zeker weten? Klik nog eens'; return; }
+    try { await rpc('financien_opslaan', { p: { id, verwijderen:'ja' } }); sluitPopup(); toast('Verwijderd'); toonPagina('financien'); }
+    catch(e){ $('fFout').textContent = 'Dat lukte niet: ' + e.message; }
+  };
 }
 
 // ===== Vraag het =====
