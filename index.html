@@ -348,7 +348,7 @@ function loginFout(error){
 }
 function toonCodeStap(email){
   $('loginForm').classList.add('verborgen'); $('codeForm').classList.remove('verborgen');
-  $('loginUitleg').textContent = 'We hebben een code gestuurd naar ' + email + '. Kijk ook in je spam. De code is een uur geldig.';
+  $('loginUitleg').textContent = 'We hebben een mail gestuurd naar ' + email + ' (kijk ook in je spam). Typ de code uit de mail hieronder, of klik op de link in de mail in deze browser.';
   $('loginCode').focus();
 }
 $('loginForm').addEventListener('submit', async e => {
