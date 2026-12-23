@@ -45,6 +45,8 @@ label.lab{display:block;font-size:12px;font-weight:600;color:var(--grijs);margin
 .knop-klaar:hover{background:#d6eedf}
 .knop-breed{width:100%;padding:12px;font-size:15px;margin-top:12px}
 .melding{margin-top:12px;font-size:13px;color:var(--grijs)}
+.code-veld{font-size:26px;font-weight:800;letter-spacing:.3em;text-align:center;padding:12px}
+.code-veld::placeholder{color:#D6D4DE}
 
 /* Opbouw */
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh;background:linear-gradient(to right,var(--merk) 232px,var(--bg) 232px)}
@@ -192,10 +194,15 @@ td .sub{color:var(--grijs);font-size:12px}
   <div class="login-kaart">
     <div class="woordmerk">Humanaise<span>.</span></div>
     <h1>Inloggen op je dashboard</h1>
-    <p>Vul je e-mailadres in. Je krijgt een link waarmee je direct binnen bent.</p>
+    <p id="loginUitleg">Vul je e-mailadres in. Je krijgt een mail met een inlogcode.</p>
     <form id="loginForm">
       <input id="loginMail" class="veld" type="email" required placeholder="info@humanaise.nl" autocomplete="email">
-      <button class="knop knop-hoofd knop-breed" type="submit">Stuur mij een inloglink</button>
+      <button class="knop knop-hoofd knop-breed" type="submit" id="loginKnop">Stuur mij een inlogcode</button>
+    </form>
+    <form id="codeForm" class="verborgen">
+      <input id="loginCode" class="veld code-veld" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required placeholder="123456" aria-label="Inlogcode">
+      <button class="knop knop-hoofd knop-breed" type="submit" id="codeKnop">Inloggen</button>
+      <button class="knop knop-breed" type="button" id="andereMail" style="margin-top:6px;color:var(--grijs)">Ander e-mailadres of nieuwe code</button>
     </form>
     <div id="loginMelding" class="melding"></div>
   </div>
@@ -333,17 +340,52 @@ $('tot').addEventListener('change', () => toonPagina(huidig));
 
 // ===== Inloggen =====
 let ik = null, huidig = 'vandaag', TAKEN = [];
+function loginFout(error){
+  const m = String(error && (error.code || error.message) || '');
+  if (/rate|429|over_email/i.test(m)) return 'Er zijn net te veel mails verstuurd. Gebruik de code uit je laatste mail, of probeer het over een uur opnieuw.';
+  if (/expired|invalid|otp/i.test(m)) return 'Deze code klopt niet of is verlopen. Vraag een nieuwe code aan.';
+  return 'Dat lukte niet: ' + (error.message || m);
+}
+function toonCodeStap(email){
+  $('loginForm').classList.add('verborgen'); $('codeForm').classList.remove('verborgen');
+  $('loginUitleg').textContent = 'We hebben een code gestuurd naar ' + email + '. Kijk ook in je spam. De code is een uur geldig.';
+  $('loginCode').focus();
+}
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const email = $('loginMail').value.trim();
-  $('loginMelding').textContent = 'Even geduld...';
+  const email = $('loginMail').value.trim().toLowerCase();
+  $('loginKnop').disabled = true; $('loginMelding').textContent = 'Even geduld...';
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
-  $('loginMelding').textContent = error ? 'Dat lukte niet: ' + error.message : 'Kijk in je mail (ook in spam) en klik op de link. Je kunt dit tabblad sluiten.';
+  $('loginKnop').disabled = false;
+  try { localStorage.setItem('hm_mail', email); } catch(e){}
+  if (error && !/rate|429|over_email/i.test(String(error.code || error.message))) { $('loginMelding').textContent = loginFout(error); return; }
+  $('loginMelding').textContent = error ? loginFout(error) : '';
+  toonCodeStap(email);
 });
+$('codeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('loginMail').value.trim().toLowerCase();
+  const token = $('loginCode').value.replace(/\D/g, '');
+  $('codeKnop').disabled = true; $('loginMelding').textContent = 'Even controleren...';
+  const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+  $('codeKnop').disabled = false;
+  if (error) { $('loginMelding').textContent = loginFout(error); return; }
+  $('loginMelding').textContent = ''; $('login').classList.add('verborgen'); if (!ik) start();
+});
+$('andereMail').addEventListener('click', () => { $('codeForm').classList.add('verborgen'); $('loginForm').classList.remove('verborgen'); $('loginUitleg').textContent = 'Vul je e-mailadres in. Je krijgt een mail met een inlogcode.'; $('loginMelding').textContent = ''; });
+try { const m = localStorage.getItem('hm_mail'); if (m) $('loginMail').value = m; } catch(e){}
+// Foutmelding uit een inloglink (bijvoorbeeld al gebruikt of verlopen)
+(() => { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('error')) { $('loginMelding').textContent = 'Deze inloglink is al gebruikt of verlopen. Vraag een nieuwe code aan.'; history.replaceState(null, '', location.pathname); } })();
 async function uitloggen(){ await sb.auth.signOut(); location.reload(); }
 function toonGeenToegang(){ $('app').classList.add('verborgen'); $('login').classList.add('verborgen'); $('geenToegang').classList.remove('verborgen'); }
 
+let bezig = false;
 async function start(){
+  if (bezig) return; bezig = true;
+  try { await start2(); } finally { bezig = false; }
+}
+async function start2(){
+  if (ik && ik.toegang) return;
   const { data: { session } } = await sb.auth.getSession();
   if (!session){ $('login').classList.remove('verborgen'); return; }
   try { ik = await rpc('dashboard_ik'); } catch(e){ $('login').classList.remove('verborgen'); return; }
